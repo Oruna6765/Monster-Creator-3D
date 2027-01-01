@@ -11,7 +11,7 @@
     {
       "binding": "DB",
       "database_name": "monster-creator-3d",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "database_id": "52735839-b587-48c5-86c2-a46aeb3711b1",
       "migrations_dir": "migrations"
     }
   ]
