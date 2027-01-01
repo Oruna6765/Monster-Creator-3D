@@ -26,7 +26,7 @@ export default{
    const salt=saltNew(),hash=await passwordHash(password,salt),userId=crypto.randomUUID(),token=randomToken(),now=Date.now();
    try{await env.DB.prepare("INSERT INTO users(id,login_id,password_hash,password_salt,created_at) VALUES(?,?,?,?,?)").bind(userId,id,hash,salt,now).run()}catch{return json({error:"そのログインIDはすでに使われています。"},409)}
    await env.DB.prepare("INSERT INTO sessions(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await sha256(token),userId,now+30*86400000,now).run();
-   return json({ok:true,loginId:id},{headers:{}}).then(r=>new Response(r.body,{status:201,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Set-Cookie":cookie(token,30*86400)}}));
+   return new Response(JSON.stringify({ok:true,loginId:id}),{status:201,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Set-Cookie":cookie(token,30*86400)}});
   }
   if(path==="/api/auth/login"&&request.method==="POST"){
    let body;try{body=await request.json()}catch{return json({error:"入力内容を確認してください。"},400)}
