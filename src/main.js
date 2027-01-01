@@ -1,3 +1,4 @@
+import './style.css';
 import * as THREE from 'three';
 const $=id=>document.getElementById(id);
 const state={coins:120,crystals:0,team:[{id:'ember',name:'フレアウル',kind:'wolf',color:0xf07850,level:1,power:18,hp:44}],selected:0,busy:false};
