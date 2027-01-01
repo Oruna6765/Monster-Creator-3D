@@ -1,30 +1,18 @@
 import './style.css';
 import * as THREE from 'three';
 const $=id=>document.getElementById(id);
-const playerIdKey='mc3d-player-id';
-let playerId=localStorage.getItem(playerIdKey);
-if(!playerId){playerId=crypto.randomUUID();localStorage.setItem(playerIdKey,playerId)}
 const state={coins:120,crystals:0,team:[{id:'ember',name:'フレアウル',kind:'wolf',color:0xf07850,level:1,power:18,hp:44}],selected:0,busy:false};
-let cloudStatus='local';
-async function cloudSave(){
-  const save={coins:state.coins,crystals:state.crystals,team:state.team,selected:state.selected};
-  localStorage.setItem('mc3d-save',JSON.stringify(save));
-  try{
-    const res=await fetch('/api/save',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({playerId,save})});
-    if(!res.ok) throw new Error('cloud save failed');
-    cloudStatus='cloud';toast('クラウドにセーブしました。');
-  }catch{cloudStatus='local';toast('ローカル保存しました。Cloudflare D1の設定後にクラウド保存できます。')}
-}
-async function cloudLoad(){
-  try{
-    const res=await fetch('/api/save?playerId='+encodeURIComponent(playerId));
-    if(!res.ok) throw new Error('cloud load failed');
-    const data=await res.json();
-    if(data.save){Object.assign(state,data.save);if(!Array.isArray(state.team)||!state.team.length)throw new Error('invalid team');}
-    cloudStatus='cloud';
-  }catch{cloudStatus='local'}
-  updateUI();
-}
+let activeLogin=null,authMode='login';
+function localKey(){return 'mc3d-save-'+(activeLogin||'guest').toLowerCase()}
+async function api(path,options={}){const response=await fetch(path,{credentials:'same-origin',...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});let data={};try{data=await response.json()}catch{}if(!response.ok)throw new Error(data.error||'通信に失敗しました。');return data}
+function showAuthError(message){$('authError').textContent=message}
+function setAuthMode(mode){authMode=mode;const create=mode==='register';$('authTitle').textContent=create?'アカウント作成':'プレイヤーログイン';$('authHelp').textContent=create?'新しいログインIDとパスワードを設定してください。':'ログインIDとパスワードを入力してください。';$('authSubmit').textContent=create?'アカウントを作成':'ログイン';$('authToggle').textContent=create?'ログインに戻る':'アカウント作成';$('authSwitch').firstChild.textContent=create?'すでにアカウントをお持ちの方は ':'初めて遊ぶ方は ';$('loginPassword').autocomplete=create?'new-password':'current-password';showAuthError('')}
+$('authToggle').onclick=()=>setAuthMode(authMode==='login'?'register':'login');
+$('authForm').onsubmit=async e=>{e.preventDefault();const loginId=$('loginId').value.trim(),password=$('loginPassword').value;$('authSubmit').disabled=true;showAuthError('処理中...');try{const data=await api('/api/auth/'+authMode,{method:'POST',body:JSON.stringify({loginId,password})});activeLogin=data.loginId;localStorage.setItem('mc3d-current-login',activeLogin);$('authGate').classList.add('off');$('loginPassword').value='';showAuthError('');await cloudLoad();toast(authMode==='register'?'アカウントを作成しました！':'ログインしました。')}catch(err){showAuthError(err.message)}finally{$('authSubmit').disabled=false}};
+$('logoutBtn').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch{}activeLogin=null;$('authGate').classList.remove('off');setAuthMode('login');toast('ログアウトしました。')};
+async function cloudSave(){if(!activeLogin){toast('先にログインしてください。');return}const save={coins:state.coins,crystals:state.crystals,team:state.team,selected:state.selected};localStorage.setItem(localKey(),JSON.stringify(save));try{await api('/api/save',{method:'PUT',body:JSON.stringify({save})});toast('クラウドにセーブしました。')}catch(err){toast('クラウド保存できませんでした：'+err.message)}}
+async function cloudLoad(){try{const data=await api('/api/save');if(data.save){Object.assign(state,data.save);if(!Array.isArray(state.team)||!state.team.length)throw new Error('invalid save')}else{const local=localStorage.getItem(localKey());if(local)Object.assign(state,JSON.parse(local))}}catch{const local=localStorage.getItem(localKey());if(local){try{Object.assign(state,JSON.parse(local))}catch{}}}updateUI()}
+async function initAuth(){try{const data=await api('/api/auth/me');activeLogin=data.loginId;localStorage.setItem('mc3d-current-login',activeLogin);$('authGate').classList.add('off');await cloudLoad()}catch{$('authGate').classList.remove('off');setAuthMode('login')}}
 const catalog=[{id:'moss',name:'モスリーフ',kind:'slime',color:0x6cc98a,cost:75,power:14,hp:58},{id:'aqua',name:'アクアフィン',kind:'fish',color:0x55bde9,cost:95,power:20,hp:42},{id:'volt',name:'ボルトン',kind:'bird',color:0xf1c94f,cost:120,power:23,hp:38},{id:'luna',name:'ルナミミ',kind:'cat',color:0xa98bea,cost:145,power:21,hp:50}];
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bd4d0);scene.fog=new THREE.Fog(0x9bd4d0,22,62);
 const camera=new THREE.PerspectiveCamera(55,1,.1,100);camera.position.set(0,5,9);
@@ -64,4 +52,4 @@ function battle(){if(state.busy)return;state.busy=true;let power=state.team.redu
 $('battleBtn').onclick=()=>{player.position.set(0,0,-15);toast('ポータルに到着！ Eキーで調べよう。')};
 const clock=new THREE.Clock();function resize(){let w=$('game').clientWidth,h=$('game').clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe($('game'));resize();
 function loop(){requestAnimationFrame(loop);let dt=Math.min(clock.getDelta(),.04),forward=Number(keys.w||keys.arrowup||keys.touchup)-Number(keys.s||keys.arrowdown||keys.touchdown),side=Number(keys.d||keys.arrowright||keys.touchright)-Number(keys.a||keys.arrowleft||keys.touchleft);let dir=new THREE.Vector3(side,0,forward);if(dir.length()>0){dir.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);player.position.addScaledVector(dir,dt*5);player.rotation.y=Math.atan2(dir.x,dir.z)}player.position.x=THREE.MathUtils.clamp(player.position.x,-23,23);player.position.z=THREE.MathUtils.clamp(player.position.z,-27,23);let target=new THREE.Vector3(player.position.x,player.position.y+2.1,player.position.z);let camOffset=new THREE.Vector3(Math.sin(yaw)*7,4.2,Math.cos(yaw)*7);camera.position.lerp(target.clone().add(camOffset),.09);camera.lookAt(target);buddy.position.lerp(new THREE.Vector3(player.position.x-1.15,0,player.position.z+1.2),.06);buddy.rotation.y=player.rotation.y;buddy.position.y=Math.sin(clock.elapsedTime*3)*.06;crystals.forEach((c,i)=>{c.rotation.y+=dt*.9;c.position.y=Math.sin(clock.elapsedTime*2+i)*.08});tor.rotation.z+=dt*.35;renderer.render(scene,camera)}loop();
-let saved=localStorage.getItem('mc3d-save');if(saved){try{let d=JSON.parse(saved);state.coins=d.coins??state.coins;state.crystals=d.crystals??0;state.team=d.team??state.team;state.selected=d.selected??0;buddy.parent?.remove(buddy);buddy=makeMonster(state.team[0]);scene.add(buddy)}catch{}}updateUI();cloudLoad();
+updateUI();initAuth();
