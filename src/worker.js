@@ -43,7 +43,7 @@ export default{
   }
   if(path==="/api/auth/logout"&&request.method==="POST"){
    const token=getCookie(request,"mc3d_session");if(token)await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await sha256(token)).run();
-   return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store","Set-Cookie:":"mc3d_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"}});
+   return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store","Set-Cookie":"mc3d_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"}});
   }
   if(path==="/api/auth/me"&&request.method==="GET"){const user=await sessionUser(request,env);return user?json({authenticated:true,loginId:user.login_id}):json({authenticated:false},401)}
   if(path==="/api/save"){
